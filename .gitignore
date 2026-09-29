@@ -1,0 +1,75 @@
+# Gradle and generated build output
+.gradle/
+**/build/
+out/
+*.class
+*.dex
+*.apk
+*.aab
+*.ap_
+
+# Local Android SDK and machine-specific configuration
+local.properties
+
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Kotlin tooling state
+.kotlin/
+
+# Native build output
+.externalNativeBuild/
+.cxx/
+
+# Android Studio captures
+captures/
+
+# Environment and local secret configuration
+.env
+.env.*
+!.env.example
+!.env.template
+.envrc
+secrets.properties
+*.secrets.properties
+key.properties
+keystore.properties
+signing.properties
+
+# Signing material and private keys
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Service-account and private credential files
+**/*service-account*.json
+**/*service_account*.json
+**/*firebase-admin*.json
+**/*firebase-adminsdk*.json
+**/*google-application-credentials*.json
+**/serviceAccountKey.json
+
+# Firebase Android client configuration is required by this application and
+# intentionally remains eligible for version control: app/google-services.json
+
+# Logs, crash dumps, and temporary editor files
+*.log
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+hs_err_pid*
+replay_pid*
+*.hprof
+
+# Operating-system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
