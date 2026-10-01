@@ -176,14 +176,6 @@ class RiderViewModel @Inject constructor(
         }
     }
 
-    fun collectCash() {
-        val delivery = state.value.selectedDelivery ?: return
-        if (!deliveryActionGuard.tryAcquire()) return
-        perform("Confirming cash collection") {
-            mutable.update { it.copy(selectedDelivery = repository.collectCash(delivery)) }
-        }
-    }
-
     fun reportIssue(category: String, reason: String, note: String?) {
         val id = state.value.selectedDelivery?.id ?: return
         perform("Sending issue report") { repository.reportIssue(id, category, reason, note) }

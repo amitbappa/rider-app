@@ -117,7 +117,15 @@ private fun AuthenticatedApp(state: RiderUiState, deepLink: Uri?, deepLinkEvent:
             composable("delivery/{id}") { entry ->
                 val id = entry.arguments?.getString("id")?.toLongOrNull()
                 LaunchedEffect(id) { id?.let(viewModel::openDelivery) }
-                DeliveryDetailScreen(state, navController::popBackStack, viewModel::transition, viewModel::reject, viewModel::collectCash, viewModel::reportIssue, viewModel::startTrackingIfActive)
+                DeliveryDetailScreen(
+                    state,
+                    navController::popBackStack,
+                    viewModel::transition,
+                    viewModel::reject,
+                    { id?.let(viewModel::openDelivery) },
+                    viewModel::reportIssue,
+                    viewModel::startTrackingIfActive,
+                )
             }
             composable("support") { SupportScreen(state, navController::popBackStack, viewModel::support) }
         }

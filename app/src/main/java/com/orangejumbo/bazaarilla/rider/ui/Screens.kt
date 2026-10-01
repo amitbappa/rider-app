@@ -272,7 +272,7 @@ fun DeliveryDetailScreen(
     onBack: () -> Unit,
     onTransition: (String, String?, String?) -> Unit,
     onReject: (String) -> Unit,
-    onCollectCash: () -> Unit,
+    onRefresh: () -> Unit,
     onIssue: (String, String, String?) -> Unit,
     onTrackingAllowed: () -> Unit,
 ) {
@@ -306,7 +306,7 @@ fun DeliveryDetailScreen(
             AddressCard("Customer", delivery.deliveryAddress?.name.orEmpty(), delivery.deliveryAddress, Icons.Default.LocationOn)
             NavigationActions(delivery)
         } }
-        item { PaymentCard(delivery, onCollectCash, state.busy) }
+        item { PaymentCard(delivery, onRefresh, state.busy) }
         item { Column(Modifier.padding(horizontal = 18.dp)) {
             PrimaryDeliveryAction(delivery, state.busy, onTransition)
             if (delivery.parsedStatus == DeliveryStatus.ASSIGNED) TextButton({ showReject = true }, Modifier.fillMaxWidth()) { Text("Reject assignment") }
@@ -373,7 +373,7 @@ private fun NavigationActions(delivery: Delivery) {
 }
 
 @Composable
-private fun PaymentCard(delivery: Delivery, onCollectCash: () -> Unit, busy: Boolean) = ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+private fun PaymentCard(delivery: Delivery, onRefresh: () -> Unit, busy: Boolean) = ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
     Column(Modifier.padding(16.dp)) {
         Text("Payment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Order total: ${money(delivery.amount)}")
@@ -385,7 +385,16 @@ private fun PaymentCard(delivery: Delivery, onCollectCash: () -> Unit, busy: Boo
         } else if (delivery.isCod) {
             Text("Cash on delivery", fontWeight = FontWeight.Bold)
             Text("Amount to collect: ${money(delivery.amount)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            if (delivery.parsedStatus == DeliveryStatus.PAYMENT_PENDING) Button(onCollectCash, Modifier.fillMaxWidth().padding(top = 10.dp), enabled = !busy) { Text("Confirm cash collected") }
+            if (delivery.parsedStatus == DeliveryStatus.PAYMENT_PENDING) {
+                if (delivery.paymentStatus == "SUCCESS") {
+                    Text("Cash collection confirmed by Bazaarilla operations.", color = Color(0xFF177D43), fontWeight = FontWeight.Bold)
+                } else {
+                    Text("Awaiting Bazaarilla Admin confirmation. Do not mark this delivery complete yet.", fontWeight = FontWeight.Bold)
+                    OutlinedButton(onRefresh, Modifier.fillMaxWidth().padding(top = 10.dp), enabled = !busy) {
+                        Text("Refresh payment status")
+                    }
+                }
+            }
         } else { Text("PAID ONLINE", color = Color(0xFF177D43), fontWeight = FontWeight.Bold); Text("Do not collect cash") }
     }
 }
@@ -402,7 +411,7 @@ private fun PrimaryDeliveryAction(delivery: Delivery, busy: Boolean, onTransitio
         DeliveryStatus.PICKED_UP -> "to-customer" to "Start trip to customer"
         DeliveryStatus.TO_CUSTOMER -> "arrived-customer" to "Arrived at customer"
         DeliveryStatus.ARRIVED_CUSTOMER -> if (delivery.isCod) "payment-pending" to "Proceed to cash collection" else "confirmation" to "Confirm handoff"
-        DeliveryStatus.PAYMENT_PENDING -> null
+        DeliveryStatus.PAYMENT_PENDING -> codPaymentPendingAction(delivery.paymentStatus)
         DeliveryStatus.DELIVERY_CONFIRMATION -> "deliver" to "Complete delivery"
         else -> null
     }
@@ -414,6 +423,13 @@ private fun PrimaryDeliveryAction(delivery: Delivery, busy: Boolean, onTransitio
         enabled = !busy && (delivery.parsedStatus != DeliveryStatus.DELIVERY_CONFIRMATION || proof.isNotBlank()),
     ) { Text(label) } }
 }
+
+internal fun codPaymentPendingAction(paymentStatus: String?): Pair<String, String>? =
+    if (paymentStatus == "SUCCESS") {
+        "confirm-delivery" to "Continue to delivery confirmation"
+    } else {
+        null
+    }
 
 @Composable
 private fun ChoiceDialog(title: String, choices: List<String>, onDismiss: () -> Unit, onChoice: (String) -> Unit) {

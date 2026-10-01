@@ -213,6 +213,5 @@ data class DeviceRegistrationRequest(
 )
 
 data class DeviceRegistrationResponse(val id: String, val active: Boolean)
-data class CashCollectionRequest(val expectedAmount: BigDecimal, val idempotencyKey: String)
 data class DeliveryIssueRequest(val category: String, val reason: String, val note: String?, val idempotencyKey: String)
 data class SupportRequest(val category: String, val description: String, val deliveryId: Long? = null, val idempotencyKey: String)

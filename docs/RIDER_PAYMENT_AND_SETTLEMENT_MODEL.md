@@ -10,10 +10,23 @@ The implementation keeps these ledgers separate:
 6. Rider payout (`rider_payouts`)
 7. Customer refund (existing refund/payment flows)
 
-For COD, the server verifies that the assigned Rider owns the active delivery, the delivery is `PAYMENT_PENDING`, the payment method is COD, the payment is pending, and the client-presented expected amount exactly equals the immutable server payment amount. The Rider cannot edit the collected amount. A unique delivery row and Rider/idempotency key prevent double collection.
+## COD authority
+
+Bazaarilla Admin is the sole authority that confirms COD collection. The Rider app shows the
+immutable amount due, but it cannot mark the payment paid and exposes no cash-collection
+mutation endpoint. At `PAYMENT_PENDING`, the Rider waits for operations and refreshes the
+server-owned payment state.
+
+The Admin-protected collection endpoint validates the existing payment and order state, marks
+the COD payment successful with the confirming Admin audit identity, and records the assigned
+Rider's cash custody in `rider_cash_collections` in the same transaction. The ledger amount is
+always copied from the Backend payment record. Its unique delivery constraint makes repeated
+Admin confirmation idempotent. Only after payment status is `SUCCESS` may the Rider advance to
+`DELIVERY_CONFIRMATION`.
 
 Cash outstanding is `collected cash - approved settled cash`; it is never displayed as earnings. Settlement states are `PENDING`, `PARTIALLY_SETTLED`, `SETTLED`, and `DISPUTED`.
 
 Earning entry types are `BASE`, `DISTANCE`, `INCENTIVE`, `BONUS`, `TIP`, `ADJUSTMENT`, and `DEDUCTION`. Payout states are `PENDING`, `PROCESSING`, `PAID`, `FAILED`, and `ON_HOLD`.
 
 Riders cannot create gateway refunds, mark payouts paid, approve settlements, or overwrite earnings.
+They also cannot confirm COD collection or directly change customer payment state.

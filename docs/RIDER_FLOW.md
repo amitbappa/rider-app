@@ -22,6 +22,10 @@ No fake OTP was added. A production mobile OTP flow should replace/augment exist
 
 `ASSIGNED → ACCEPTED → TO_RESTAURANT → ARRIVED_RESTAURANT → WAITING_FOR_ORDER → PICKED_UP → TO_CUSTOMER → ARRIVED_CUSTOMER → PAYMENT_PENDING (COD only) → DELIVERY_CONFIRMATION → DELIVERED`
 
+For COD, `PAYMENT_PENDING → DELIVERY_CONFIRMATION` is gated by an Admin-confirmed customer
+payment. The Rider app cannot confirm collection; it refreshes until the Backend reports
+payment status `SUCCESS`.
+
 Prepaid deliveries skip `PAYMENT_PENDING`. Compatibility endpoints continue supporting the prior `PICKED_UP → OUT_FOR_DELIVERY → DELIVERED` flow.
 
 Terminal exceptions are `REJECTED`, `CANCELLED`, `FAILED`, and `RETURNED`; `RETURN_REQUIRED` remains active until resolved. Each transition is server validated and audited. Retried operations use an idempotency key or return the already-achieved state.
