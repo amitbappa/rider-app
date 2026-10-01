@@ -23,7 +23,6 @@ package com.orangejumbo.bazaarilla.rider.data
 import com.google.gson.Gson
 import com.orangejumbo.bazaarilla.rider.model.*
 import kotlinx.coroutines.flow.Flow
-import java.math.BigDecimal
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -65,10 +64,6 @@ class RiderRepository @Inject constructor(
             reason = reason,
             idempotencyKey = UUID.randomUUID().toString(),
         ),
-    )
-    suspend fun collectCash(delivery: Delivery) = api.collectCash(
-        delivery.id,
-        CashCollectionRequest(delivery.amount ?: BigDecimal.ZERO, UUID.randomUUID().toString()),
     )
     suspend fun reportIssue(deliveryId: Long, category: String, reason: String, note: String?) = api.reportIssue(
         deliveryId, DeliveryIssueRequest(category, reason, note, UUID.randomUUID().toString()),

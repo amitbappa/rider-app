@@ -40,10 +40,6 @@ interface RiderApi {
         @Path("action") action: String,
         @Body request: DeliveryActionRequest,
     ): Delivery
-    @POST("api/rider/deliveries/{id}/cash-collection") suspend fun collectCash(
-        @Path("id") id: Long,
-        @Body request: CashCollectionRequest,
-    ): Delivery
     @POST("api/rider/deliveries/{id}/issues") suspend fun reportIssue(
         @Path("id") id: Long,
         @Body request: DeliveryIssueRequest,

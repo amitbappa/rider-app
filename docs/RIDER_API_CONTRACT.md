@@ -16,10 +16,14 @@ All Rider endpoints require `Authorization: Bearer <jwt>`.
 - `GET /api/rider/deliveries/{id}`
 - `POST /api/rider/deliveries/{id}/accept`
 - `POST /api/rider/deliveries/{id}/{action}` for controlled operational actions.
-- `POST /api/rider/deliveries/{id}/cash-collection`
 - `POST /api/rider/deliveries/{id}/issues`
 
 Mutation requests contain `expectedVersion` and, for the new operational endpoints, `idempotencyKey`. Proof code is required only when `proof_required` is set server-side.
+
+COD confirmation is intentionally not a Rider API. The authoritative mutation is the
+Admin-protected `POST /api/admin/orders/{orderId}/payments/cash-on-delivery/collect` endpoint.
+The Rider may advance from `PAYMENT_PENDING` only after the delivery response reports the
+server-owned payment status as `SUCCESS`.
 
 ## Location and finance
 
