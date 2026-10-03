@@ -35,6 +35,7 @@ interface RiderApi {
         @Query("sort") sort: String = "assignedAt,desc",
     ): PageResponse<Delivery>
     @GET("api/rider/deliveries/{id}") suspend fun delivery(@Path("id") id: Long): Delivery
+    @GET("api/rider/deliveries/{id}/arrival-eligibility") suspend fun arrivalEligibility(@Path("id") id: Long): ArrivalEligibility
     @POST("api/rider/deliveries/{id}/{action}") suspend fun action(
         @Path("id") id: Long,
         @Path("action") action: String,

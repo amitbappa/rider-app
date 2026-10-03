@@ -81,7 +81,6 @@ class RiderLocationService : Service() {
         }
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15_000L)
             .setMinUpdateIntervalMillis(8_000L)
-            .setMinUpdateDistanceMeters(15f)
             .build()
         fusedLocation.requestLocationUpdates(request, callback, mainLooper)
         return START_REDELIVER_INTENT

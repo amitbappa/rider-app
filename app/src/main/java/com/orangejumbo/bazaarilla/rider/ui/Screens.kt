@@ -57,6 +57,7 @@ import com.orangejumbo.bazaarilla.rider.model.*
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 @Composable
 fun LoadingScreen() = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -275,6 +276,7 @@ fun DeliveryDetailScreen(
     onRefresh: () -> Unit,
     onIssue: (String, String, String?) -> Unit,
     onTrackingAllowed: () -> Unit,
+    onArrivalRefresh: (Long) -> Unit,
 ) {
     val delivery = state.selectedDelivery
     var showReject by remember { mutableStateOf(false) }; var showIssue by remember { mutableStateOf(false) }
@@ -284,6 +286,11 @@ fun DeliveryDetailScreen(
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted -> if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) onTrackingAllowed() }
     LaunchedEffect(delivery?.id, delivery?.isTrackable, locationEnabled) {
         if (delivery?.isTrackable == true && locationEnabled) permissionLauncher.launch(permissions)
+    }
+    LaunchedEffect(delivery?.id, delivery?.status) {
+        val current = delivery ?: return@LaunchedEffect
+        if (current.parsedStatus !in setOf(DeliveryStatus.TO_RESTAURANT, DeliveryStatus.TO_CUSTOMER)) return@LaunchedEffect
+        while (true) { onArrivalRefresh(current.id); delay(5_000) }
     }
     if (delivery == null) { LoadingScreen(); return }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -308,7 +315,15 @@ fun DeliveryDetailScreen(
         } }
         item { PaymentCard(delivery, onRefresh, state.busy) }
         item { Column(Modifier.padding(horizontal = 18.dp)) {
-            PrimaryDeliveryAction(delivery, state.busy, onTransition)
+            if (delivery.parsedStatus in setOf(DeliveryStatus.TO_RESTAURANT, DeliveryStatus.TO_CUSTOMER)) {
+                val eligibility = state.arrivalEligibility
+                Text(eligibility?.guidance() ?: "Checking your current location…",
+                    color = if (eligibility?.eligible == true) Color(0xFF177D43) else MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium)
+                eligibility?.let { value -> Text("Arrival radius: ${value.radiusMeters} m · GPS accuracy: ${value.accuracyMeters?.toInt()?.let { "±$it m" } ?: "—"} · Location age: ${value.locationAgeSeconds?.let { "$it s" } ?: "—"}",
+                    style = MaterialTheme.typography.bodySmall) }
+            }
+            PrimaryDeliveryAction(delivery, state.busy || !state.online, state.arrivalEligibility, onTransition)
             if (delivery.parsedStatus == DeliveryStatus.ASSIGNED) TextButton({ showReject = true }, Modifier.fillMaxWidth()) { Text("Reject assignment") }
             OutlinedButton({ showIssue = true }, Modifier.fillMaxWidth()) { Icon(Icons.Default.ReportProblem, null); Spacer(Modifier.width(8.dp)); Text("Report an issue") }
             if (state.pendingOperation != null) Text("Pending server confirmation: ${state.pendingOperation}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
@@ -400,16 +415,16 @@ private fun PaymentCard(delivery: Delivery, onRefresh: () -> Unit, busy: Boolean
 }
 
 @Composable
-private fun PrimaryDeliveryAction(delivery: Delivery, busy: Boolean, onTransition: (String, String?, String?) -> Unit) {
+private fun PrimaryDeliveryAction(delivery: Delivery, busy: Boolean, arrival: ArrivalEligibility?, onTransition: (String, String?, String?) -> Unit) {
     var proof by rememberSaveable(delivery.id) { mutableStateOf("") }
     val action = when (delivery.parsedStatus) {
         DeliveryStatus.ASSIGNED -> "accept" to "Accept delivery"
         DeliveryStatus.ACCEPTED -> "to-restaurant" to "Start trip to store"
-        DeliveryStatus.TO_RESTAURANT -> "arrived-store" to "Arrived at store"
+        DeliveryStatus.TO_RESTAURANT -> "arrived-store" to "Reached store"
         DeliveryStatus.ARRIVED_RESTAURANT -> "waiting" to "Order not ready — start waiting"
         DeliveryStatus.WAITING_FOR_ORDER -> "pickup" to "Confirm pickup"
         DeliveryStatus.PICKED_UP -> "to-customer" to "Start trip to customer"
-        DeliveryStatus.TO_CUSTOMER -> "arrived-customer" to "Arrived at customer"
+        DeliveryStatus.TO_CUSTOMER -> "arrived-customer" to "Reached customer"
         DeliveryStatus.ARRIVED_CUSTOMER -> if (delivery.isCod) "payment-pending" to "Proceed to cash collection" else "confirmation" to "Confirm handoff"
         DeliveryStatus.PAYMENT_PENDING -> codPaymentPendingAction(delivery.paymentStatus)
         DeliveryStatus.DELIVERY_CONFIRMATION -> "deliver" to "Complete delivery"
@@ -420,7 +435,8 @@ private fun PrimaryDeliveryAction(delivery: Delivery, busy: Boolean, onTransitio
     }
     action?.let { (endpoint, label) -> Button(
         { onTransition(endpoint, proof.ifBlank { null }, null) }, Modifier.fillMaxWidth().height(52.dp),
-        enabled = !busy && (delivery.parsedStatus != DeliveryStatus.DELIVERY_CONFIRMATION || proof.isNotBlank()),
+        enabled = !busy && (endpoint !in setOf("arrived-store", "arrived-customer") || arrival?.eligible == true)
+            && (delivery.parsedStatus != DeliveryStatus.DELIVERY_CONFIRMATION || proof.isNotBlank()),
     ) { Text(label) } }
 }
 
@@ -497,4 +513,10 @@ fun SupportScreen(state: RiderUiState, onBack: () -> Unit, onSend: (String, Stri
 
 @Composable private fun EmptyMessage(message: String) = Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
-private fun money(amount: BigDecimal?): String = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply { maximumFractionDigits = 0 }.format(amount ?: BigDecimal.ZERO)
+internal fun money(amount: BigDecimal?): String {
+    val value = amount ?: BigDecimal.ZERO
+    return NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
+        minimumFractionDigits = if (value.stripTrailingZeros().scale() > 0) 2 else 0
+        maximumFractionDigits = 2
+    }.format(value)
+}

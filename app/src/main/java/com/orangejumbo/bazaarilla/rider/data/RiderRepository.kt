@@ -51,6 +51,7 @@ class RiderRepository @Inject constructor(
         ?.let { runCatching { gson.fromJson(it, Dashboard::class.java) }.getOrNull() }
     suspend fun deliveries() = api.deliveries().content
     suspend fun delivery(id: Long) = api.delivery(id)
+    suspend fun arrivalEligibility(id: Long) = api.arrivalEligibility(id)
     suspend fun transition(delivery: Delivery, action: String, note: String? = null, proofCode: String? = null) =
         api.action(delivery.id, action, DeliveryActionRequest(
             expectedVersion = delivery.version,

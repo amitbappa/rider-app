@@ -21,8 +21,11 @@ Module      : Bazaarilla Rider
 package com.orangejumbo.bazaarilla.rider
 
 import com.orangejumbo.bazaarilla.rider.ui.codPaymentPendingAction
+import com.orangejumbo.bazaarilla.rider.ui.money
+import java.math.BigDecimal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CodAuthorityPresentationTest {
@@ -37,5 +40,11 @@ class CodAuthorityPresentationTest {
             "confirm-delivery" to "Continue to delivery confirmation",
             codPaymentPendingAction("SUCCESS"),
         )
+    }
+
+    @Test
+    fun `COD display preserves the exact customer amount including paise`() {
+        assertTrue(money(BigDecimal("312.50")).contains("312.50"))
+        assertTrue(money(BigDecimal("312.05")).contains("312.05"))
     }
 }

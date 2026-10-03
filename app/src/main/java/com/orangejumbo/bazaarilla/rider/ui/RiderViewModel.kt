@@ -50,6 +50,7 @@ data class RiderUiState(
     val dashboard: Dashboard? = null,
     val deliveries: List<Delivery> = emptyList(),
     val selectedDelivery: Delivery? = null,
+    val arrivalEligibility: ArrivalEligibility? = null,
     val earnings: MoneySummary? = null,
     val notifications: List<RiderNotification> = emptyList(),
 )
@@ -142,10 +143,22 @@ class RiderViewModel @Inject constructor(
     }
 
     fun openDelivery(id: Long) = perform("Loading delivery", showBusy = false) {
-        mutable.update { it.copy(selectedDelivery = repository.delivery(id)) }
+        mutable.update { it.copy(selectedDelivery = repository.delivery(id), arrivalEligibility = null) }
     }
 
-    fun selectDelivery(delivery: Delivery) { mutable.update { it.copy(selectedDelivery = delivery) } }
+    fun openDeliveryIfNeeded(id: Long) {
+        if (state.value.selectedDelivery?.id != id) openDelivery(id)
+    }
+
+    fun selectDelivery(delivery: Delivery) { mutable.update { it.copy(selectedDelivery = delivery, arrivalEligibility = null) } }
+
+    fun refreshArrivalEligibility(id: Long) = viewModelScope.launch {
+        runCatching { repository.arrivalEligibility(id) }.onSuccess { result ->
+            mutable.update { current -> if (current.selectedDelivery?.id == id) current.copy(arrivalEligibility = result) else current }
+        }.onFailure {
+            mutable.update { current -> if (current.selectedDelivery?.id == id) current.copy(arrivalEligibility = null) else current }
+        }
+    }
 
     fun startTrackingIfActive() {
         state.value.selectedDelivery?.takeIf { it.isTrackable }?.let { locations.startTracking(it.id) }
@@ -155,9 +168,17 @@ class RiderViewModel @Inject constructor(
         val delivery = state.value.selectedDelivery ?: return
         if (!deliveryActionGuard.tryAcquire()) return
         perform("Updating delivery") {
-            val updated = repository.transition(delivery, action, note, proofCode)
+            val updated = try { repository.transition(delivery, action, note, proofCode) }
+            catch (failure: HttpException) {
+                if (action in setOf("arrived-store", "arrived-customer") && failure.code() == 409) {
+                    refreshArrivalEligibility(delivery.id)
+                    throw IllegalArgumentException("Arrival was not confirmed. Your location check is refreshing; wait for eligibility and retry.")
+                }
+                throw failure
+            }
             mutable.update { current -> current.copy(
                 selectedDelivery = updated,
+                arrivalEligibility = null,
                 deliveries = current.deliveries.map { if (it.id == updated.id) updated else it },
             ) }
             if (updated.isTrackable) locations.startTracking(updated.id) else locations.stopTracking()
