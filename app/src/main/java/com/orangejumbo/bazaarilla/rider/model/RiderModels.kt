@@ -163,6 +163,28 @@ data class Delivery(
     )
 }
 
+data class ArrivalEligibility(
+    val eligible: Boolean = false,
+    val targetType: String? = null,
+    val distanceMeters: Double? = null,
+    val radiusMeters: Int = 0,
+    val accuracyMeters: Double? = null,
+    val locationAgeSeconds: Long? = null,
+    val dwellSatisfied: Boolean = false,
+    val reasonCode: String = "NO_LOCATION",
+) {
+    fun guidance(): String = when (reasonCode) {
+        "ELIGIBLE" -> "Reached ${if (targetType == "PICKUP") "pickup" else "customer"} area — you can confirm arrival"
+        "TOO_FAR" -> "${distanceMeters?.toInt() ?: 0} m away — move within ${radiusMeters} m"
+        "POOR_ACCURACY" -> "GPS accuracy is poor — wait for a better location signal"
+        "STALE_LOCATION" -> "Location is stale — waiting for your current position"
+        "DWELL_NOT_SATISFIED" -> "Stay in the arrival area briefly to confirm your position"
+        "TARGET_COORDINATES_MISSING" -> "Location coordinates unavailable — contact Bazaarilla Admin for an override"
+        "WRONG_STATE" -> "Arrival is not available in this delivery state"
+        else -> "Waiting for your location"
+    }
+}
+
 data class Dashboard(
     val profile: RiderProfile,
     val activeDelivery: Delivery? = null,
