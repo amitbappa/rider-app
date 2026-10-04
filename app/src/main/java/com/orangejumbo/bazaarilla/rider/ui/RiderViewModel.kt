@@ -50,6 +50,7 @@ data class RiderUiState(
     val dashboard: Dashboard? = null,
     val deliveries: List<Delivery> = emptyList(),
     val selectedDelivery: Delivery? = null,
+    val trackingWarning: String? = null,
     val arrivalEligibility: ArrivalEligibility? = null,
     val earnings: MoneySummary? = null,
     val notifications: List<RiderNotification> = emptyList(),
@@ -67,9 +68,13 @@ class RiderViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { connectivity.online.collect { mutable.update { state -> state.copy(online = it) } } }
+        viewModelScope.launch { locations.observeTrackingIssue().collect { issue ->
+            mutable.update { it.copy(trackingWarning = issue) }
+        } }
         viewModelScope.launch {
             repository.token.collectLatest { token ->
-                if (token.isNullOrBlank()) mutable.update { it.copy(session = SessionState.SignedOut, busy = false) }
+                if (token.isNullOrBlank()) mutable.update { it.copy(session = SessionState.SignedOut, busy = false,
+                    dashboard = null, selectedDelivery = null, trackingWarning = null) }
                 else refreshProfile()
             }
         }
@@ -120,6 +125,13 @@ class RiderViewModel @Inject constructor(
     fun refreshDashboard() = perform("Refreshing dashboard", showBusy = false) {
         val dashboard = repository.dashboard()
         mutable.update { it.copy(dashboard = dashboard, session = SessionState.Ready(dashboard.profile)) }
+        val active = dashboard.activeDelivery?.takeIf { it.isTrackable }
+        val requiredId = locations.requiredTrackingDeliveryId()
+        if (active == null) locations.stopTracking()
+        else {
+            if (requiredId != null && requiredId != active.id) locations.stopTracking()
+            locations.startTracking(active.id)
+        }
     }
 
     fun registerCurrentDevice() {
@@ -161,7 +173,17 @@ class RiderViewModel @Inject constructor(
     }
 
     fun startTrackingIfActive() {
-        state.value.selectedDelivery?.takeIf { it.isTrackable }?.let { locations.startTracking(it.id) }
+        state.value.selectedDelivery?.takeIf { it.isTrackable && locations.requiredTrackingDeliveryId() == it.id }
+            ?.let { locations.startTracking(it.id) }
+    }
+
+    fun resumeTrackingIfActive() {
+        if (state.value.session !is SessionState.Ready) return
+        refreshDashboard()
+    }
+
+    fun trackingPermissionDenied() {
+        mutable.update { it.copy(trackingWarning = "Location permission is needed for active delivery tracking. Allow it from the delivery screen.") }
     }
 
     fun transition(action: String, proofCode: String? = null, note: String? = null) {

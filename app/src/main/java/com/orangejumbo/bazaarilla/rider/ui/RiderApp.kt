@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.orangejumbo.bazaarilla.rider.model.RiderAccountStatus
@@ -47,6 +49,7 @@ private val bottomDestinations = listOf(
 @Composable
 fun RiderApp(deepLink: Uri?, deepLinkEvent: Long = 0, viewModel: RiderViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.resumeTrackingIfActive() }
     when (val session = state.session) {
         SessionState.Loading -> LoadingScreen()
         SessionState.SignedOut -> LoginScreen(state, viewModel::login)
@@ -103,7 +106,7 @@ private fun AuthenticatedApp(state: RiderUiState, deepLink: Uri?, deepLinkEvent:
             }
         },
         snackbarHost = {
-            state.error?.let { error -> Snackbar { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            (state.error ?: state.trackingWarning)?.let { error -> Snackbar { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(error, Modifier.weight(1f)); TextButton(onClick = viewModel::clearError) { Text("Dismiss") }
             } } }
         },
@@ -125,6 +128,7 @@ private fun AuthenticatedApp(state: RiderUiState, deepLink: Uri?, deepLinkEvent:
                     { id?.let(viewModel::openDelivery) },
                     viewModel::reportIssue,
                     viewModel::startTrackingIfActive,
+                    viewModel::trackingPermissionDenied,
                     viewModel::refreshArrivalEligibility,
                 )
             }
