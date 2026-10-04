@@ -24,11 +24,14 @@ import android.Manifest
 import android.app.*
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.location.LocationManager
 import android.location.Location
+import android.os.Build
 import android.os.IBinder
-import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.PermissionChecker
 import com.google.android.gms.location.*
 import com.orangejumbo.bazaarilla.rider.MainActivity
 import com.orangejumbo.bazaarilla.rider.R
@@ -69,25 +72,41 @@ class RiderLocationService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        startForeground(NOTIFICATION_ID, notification())
         deliveryId = intent?.getLongExtra(EXTRA_DELIVERY_ID, -1) ?: -1
-        if (deliveryId <= 0 || !hasPermission()) {
+        if (deliveryId <= 0 || !hasPermission() || !locationEnabled()) {
+            RiderLocations.issue.value = "Location tracking needs permission and device location enabled. Open this delivery to retry."
             stopSelf()
             return START_NOT_STICKY
         }
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        } catch (_: SecurityException) {
+            RiderLocations.issue.value = "Location tracking could not start. Open this delivery and check location permission."
+            stopSelf()
+            return START_NOT_STICKY
+        } catch (_: IllegalStateException) {
+            RiderLocations.issue.value = "Location tracking could not start. Reopen this delivery while the app is visible."
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        RiderLocations.activeDeliveryId = deliveryId
+        RiderLocations.issue.value = null
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15_000L)
             .setMinUpdateIntervalMillis(8_000L)
             .build()
-        fusedLocation.requestLocationUpdates(request, callback, mainLooper)
-        return START_REDELIVER_INTENT
+        try {
+            fusedLocation.requestLocationUpdates(request, callback, mainLooper)
+        } catch (_: SecurityException) {
+            RiderLocations.issue.value = "Location permission was lost. Open this delivery to restart tracking."
+            stopSelf()
+        }
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         fusedLocation.removeLocationUpdates(callback)
+        RiderLocations.activeDeliveryId = null
         scope.cancel()
         super.onDestroy()
     }
@@ -99,9 +118,15 @@ class RiderLocationService : Service() {
         return lastUploaded == null || elapsed >= 30_000L || location.distanceTo(lastUploaded!!) >= 20f
     }
 
-    private fun hasPermission() = ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
-        PackageManager.PERMISSION_GRANTED || ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-        PackageManager.PERMISSION_GRANTED
+    private fun hasPermission() = PermissionChecker.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PermissionChecker.PERMISSION_GRANTED || PermissionChecker.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        PermissionChecker.PERMISSION_GRANTED
+
+    private fun locationEnabled(): Boolean {
+        val manager = getSystemService(LocationManager::class.java)
+        return if (Build.VERSION.SDK_INT >= 28) manager.isLocationEnabled else
+            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) || manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    }
 
     private fun createChannel() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -138,14 +163,11 @@ class RiderLocationService : Service() {
     companion object {
         private const val CHANNEL_ID = "rider_active_delivery_location_v1"
         private const val NOTIFICATION_ID = 7101
-        private const val ACTION_STOP = "com.orangejumbo.bazaarilla.rider.STOP_TRACKING"
         private const val EXTRA_DELIVERY_ID = "delivery_id"
 
         fun start(context: Context, deliveryId: Long) = context.startForegroundService(
             Intent(context, RiderLocationService::class.java).putExtra(EXTRA_DELIVERY_ID, deliveryId),
         )
-        fun stop(context: Context) = context.startService(
-            Intent(context, RiderLocationService::class.java).setAction(ACTION_STOP),
-        )
+        fun stop(context: Context) { context.stopService(Intent(context, RiderLocationService::class.java)) }
     }
 }

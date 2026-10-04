@@ -28,6 +28,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
 import com.orangejumbo.bazaarilla.rider.ui.RiderApp
+import com.orangejumbo.bazaarilla.rider.location.RiderAppVisibility
 import com.orangejumbo.bazaarilla.rider.ui.theme.BazaarillaRiderTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -49,6 +50,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         acceptDeepLink(intent)
+    }
+
+    override fun onResume() {
+        RiderAppVisibility.resumed = true
+        super.onResume()
+    }
+
+    override fun onPause() {
+        RiderAppVisibility.resumed = false
+        super.onPause()
     }
 
     private fun acceptDeepLink(intent: Intent?) {

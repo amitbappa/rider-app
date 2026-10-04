@@ -27,9 +27,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +53,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.orangejumbo.bazaarilla.rider.model.*
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -276,17 +279,32 @@ fun DeliveryDetailScreen(
     onRefresh: () -> Unit,
     onIssue: (String, String, String?) -> Unit,
     onTrackingAllowed: () -> Unit,
+    onTrackingDenied: () -> Unit,
     onArrivalRefresh: (Long) -> Unit,
 ) {
     val delivery = state.selectedDelivery
     var showReject by remember { mutableStateOf(false) }; var showIssue by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val locationEnabled = rememberLocationEnabled()
-    val permissions = buildList { add(Manifest.permission.ACCESS_FINE_LOCATION); if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS) }.toTypedArray()
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted -> if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) onTrackingAllowed() }
-    LaunchedEffect(delivery?.id, delivery?.isTrackable, locationEnabled) {
-        if (delivery?.isTrackable == true && locationEnabled) permissionLauncher.launch(permissions)
+    var permissionRequested by rememberSaveable(delivery?.id) { mutableStateOf(false) }
+    val permissions = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+    fun hasLocationPermission() = permissions.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.any { it }) onTrackingAllowed() else onTrackingDenied()
     }
+    fun startOrRequestTracking() {
+        if (delivery?.isTrackable != true || !locationEnabled) return
+        if (hasLocationPermission()) onTrackingAllowed()
+        else if (!permissionRequested) {
+            permissionRequested = true
+            permissionLauncher.launch(permissions)
+        }
+    }
+    LaunchedEffect(delivery?.id, delivery?.isTrackable, locationEnabled) {
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) startOrRequestTracking()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { startOrRequestTracking() }
     LaunchedEffect(delivery?.id, delivery?.status) {
         val current = delivery ?: return@LaunchedEffect
         if (current.parsedStatus !in setOf(DeliveryStatus.TO_RESTAURANT, DeliveryStatus.TO_CUSTOMER)) return@LaunchedEffect
@@ -306,6 +324,15 @@ fun DeliveryDetailScreen(
                             onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
                             modifier = Modifier.align(Alignment.End),
                         ) { Text("Open location settings") }
+                    }
+                }
+            }
+            if (delivery.isTrackable && !hasLocationPermission()) {
+                ElevatedCard(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Location permission needed", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        Text("Allow location while using Bazaarilla Rider to track this delivery.")
+                        TextButton(onClick = { permissionRequested = false; startOrRequestTracking() }) { Text("Allow location") }
                     }
                 }
             }
