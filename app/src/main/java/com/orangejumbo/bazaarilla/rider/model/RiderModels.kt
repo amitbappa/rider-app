@@ -153,6 +153,9 @@ data class Delivery(
     val deliveredAt: String? = null,
     val riderEarning: BigDecimal? = null,
     val codCollected: BigDecimal? = null,
+    val proofRequired: Boolean = false,
+    val failedPinAttempts: Int = 0,
+    val pinLockedUntil: String? = null,
 ) {
     val parsedStatus get() = runCatching { DeliveryStatus.valueOf(status) }.getOrDefault(DeliveryStatus.ASSIGNED)
     val isCod get() = paymentMethod == "CASH_ON_DELIVERY"

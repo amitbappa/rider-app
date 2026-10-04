@@ -196,6 +196,18 @@ class RiderViewModel @Inject constructor(
                     refreshArrivalEligibility(delivery.id)
                     throw IllegalArgumentException("Arrival was not confirmed. Your location check is refreshing; wait for eligibility and retry.")
                 }
+                if (action == "deliver" && failure.code() in setOf(422, 429)) {
+                    val message = deliveryPinErrorMessage(failure.code(), failure.response()?.errorBody()?.string())
+                    if (failure.code() == 429) {
+                        runCatching { repository.delivery(delivery.id) }.onSuccess { refreshed ->
+                            mutable.update { current -> current.copy(
+                                selectedDelivery = refreshed,
+                                deliveries = current.deliveries.map { if (it.id == refreshed.id) refreshed else it },
+                            ) }
+                        }
+                    }
+                    throw IllegalArgumentException(message)
+                }
                 throw failure
             }
             mutable.update { current -> current.copy(
@@ -264,6 +276,18 @@ class RiderViewModel @Inject constructor(
             else -> "Could not reach Bazaarilla. No change was confirmed."
         }
         mutable.update { it.copy(error = message, busy = false) }
+    }
+}
+
+internal fun deliveryPinErrorMessage(status: Int, responseBody: String?): String {
+    val backendMessage = responseBody
+        ?.let { Regex("\\\"message\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").find(it)?.groupValues?.getOrNull(1) }
+        ?.replace("\\n", " ")
+        ?.takeIf(String::isNotBlank)
+    return when (status) {
+        429 -> backendMessage ?: "Too many incorrect PIN attempts. Try again in a few minutes."
+        422 -> backendMessage ?: "The delivery PIN was not accepted. Check it with the Customer and try again."
+        else -> "Delivery could not be confirmed. Refresh and try again."
     }
 }
 

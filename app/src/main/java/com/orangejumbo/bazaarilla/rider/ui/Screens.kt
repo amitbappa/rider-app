@@ -41,6 +41,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -48,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +61,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.orangejumbo.bazaarilla.rider.model.*
 import java.math.BigDecimal
 import java.text.NumberFormat
+import java.time.LocalDateTime
 import java.util.Locale
 import kotlinx.coroutines.delay
 
@@ -457,15 +460,41 @@ private fun PrimaryDeliveryAction(delivery: Delivery, busy: Boolean, arrival: Ar
         DeliveryStatus.DELIVERY_CONFIRMATION -> "deliver" to "Complete delivery"
         else -> null
     }
-    if (delivery.parsedStatus == DeliveryStatus.DELIVERY_CONFIRMATION) {
-        OutlinedTextField(proof, { proof = it.take(8) }, Modifier.fillMaxWidth(), label = { Text("Customer delivery PIN") })
+    if (delivery.parsedStatus == DeliveryStatus.DELIVERY_CONFIRMATION && delivery.proofRequired) {
+        val pinLocked = isDeliveryPinLockActive(delivery.pinLockedUntil)
+        OutlinedTextField(
+            value = proof,
+            onValueChange = { proof = normalizeDeliveryPinInput(it) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("6-digit customer delivery PIN") },
+            supportingText = {
+                Text(if (!pinLocked) "Ask the Customer for the PIN shown in their app."
+                    else "PIN attempts are temporarily locked. Wait before retrying.")
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+        )
+    } else if (delivery.parsedStatus == DeliveryStatus.DELIVERY_CONFIRMATION) {
+        Text("Delivery PIN requirement overridden by Bazaarilla Admin.", style = MaterialTheme.typography.bodySmall)
     }
     action?.let { (endpoint, label) -> Button(
-        { onTransition(endpoint, proof.ifBlank { null }, null) }, Modifier.fillMaxWidth().height(52.dp),
+        { onTransition(endpoint, proof.takeIf(::isDeliveryPinFormatValid), null) }, Modifier.fillMaxWidth().height(52.dp),
         enabled = !busy && (endpoint !in setOf("arrived-store", "arrived-customer") || arrival?.eligible == true)
-            && (delivery.parsedStatus != DeliveryStatus.DELIVERY_CONFIRMATION || proof.isNotBlank()),
+            && canCompleteDelivery(delivery, proof),
     ) { Text(label) } }
 }
+
+internal fun normalizeDeliveryPinInput(value: String): String = value.filter(Char::isDigit).take(6)
+
+internal fun isDeliveryPinFormatValid(value: String): Boolean = value.length == 6 && value.all(Char::isDigit)
+
+internal fun isDeliveryPinLockActive(value: String?, now: LocalDateTime = LocalDateTime.now()): Boolean =
+    value?.let { encoded -> runCatching { LocalDateTime.parse(encoded).isAfter(now) }.getOrDefault(true) } ?: false
+
+internal fun canCompleteDelivery(delivery: Delivery, proof: String): Boolean =
+    delivery.parsedStatus != DeliveryStatus.DELIVERY_CONFIRMATION ||
+        (!delivery.proofRequired || (isDeliveryPinFormatValid(proof) && !isDeliveryPinLockActive(delivery.pinLockedUntil)))
 
 internal fun codPaymentPendingAction(paymentStatus: String?): Pair<String, String>? =
     if (paymentStatus == "SUCCESS") {
