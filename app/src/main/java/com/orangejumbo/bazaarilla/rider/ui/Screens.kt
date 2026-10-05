@@ -219,6 +219,7 @@ fun HomeScreen(state: RiderUiState, onAvailability: (Boolean) -> Unit, onDeliver
                 Text("Active Delivery", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("#${delivery.orderNumber}", style = MaterialTheme.typography.headlineSmall)
                 Text("${delivery.storeName.orEmpty()} → Customer", Modifier.padding(vertical = 6.dp))
+                Text(delivery.deliveryProviderName ?: "Bazaarilla", style = MaterialTheme.typography.bodySmall)
                 Text(if (delivery.isCod) "${money(delivery.amount)} COD" else "PAID ONLINE · Do not collect cash", fontWeight = FontWeight.Bold)
                 Button({ onDelivery(delivery.id) }, Modifier.fillMaxWidth().padding(top = 14.dp)) { Text("Continue delivery") }
             } }
@@ -258,6 +259,7 @@ private fun DeliveryCard(delivery: Delivery, onOpen: () -> Unit) = ElevatedCard(
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text("#${delivery.orderNumber}", fontWeight = FontWeight.Bold); StatusPill(delivery.status) }
         Text(delivery.storeName.orEmpty(), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleMedium)
         Text(delivery.deliveryAddress?.display().orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("Delivery provider: ${delivery.deliveryProviderName ?: "Bazaarilla"}", style = MaterialTheme.typography.bodySmall)
         Text(if (delivery.isCod) "COD · Collect ${money(delivery.amount)}" else "PAID ONLINE · Do not collect cash", Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold)
         if (delivery.deliveredAt != null) {
             Text("Completed ${delivery.deliveredAt.replace('T', ' ').take(16)} · Earning ${money(delivery.riderEarning)}", style = MaterialTheme.typography.bodySmall)
