@@ -60,6 +60,9 @@ data class RiderProfile(
     val active: Boolean = false,
     val available: Boolean = false,
     val version: Long = 0,
+    val deliveryProviderId: Long? = null,
+    val deliveryProviderName: String? = null,
+    val deliveryProviderType: String = "PLATFORM",
 ) {
     val parsedAccountStatus get() = runCatching { RiderAccountStatus.valueOf(accountStatus) }.getOrDefault(RiderAccountStatus.PENDING_VERIFICATION)
     val parsedAvailability get() = runCatching { RiderAvailability.valueOf(availabilityStatus) }.getOrDefault(RiderAvailability.OFFLINE)
@@ -140,6 +143,10 @@ data class Delivery(
     @SerializedName("riderDisplayName") val riderName: String,
     val status: String,
     val storeName: String? = null,
+    val deliveryOwner: String = "PLATFORM",
+    val deliveryProviderId: Long? = null,
+    val deliveryProviderName: String? = null,
+    val deliveryProviderType: String = "PLATFORM",
     val pickupAddress: Address? = null,
     val deliveryAddress: Address? = null,
     val paymentMethod: String? = null,
