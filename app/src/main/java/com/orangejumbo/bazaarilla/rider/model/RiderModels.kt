@@ -202,6 +202,7 @@ data class Dashboard(
     val earningsToday: BigDecimal = BigDecimal.ZERO,
     val cashCollectedToday: BigDecimal = BigDecimal.ZERO,
     val cashOutstanding: BigDecimal = BigDecimal.ZERO,
+    val statement: RiderFinancialStatement? = null,
 )
 
 data class MoneySummary(
@@ -212,6 +213,7 @@ data class MoneySummary(
     val cashCollected: BigDecimal = BigDecimal.ZERO,
     val cashSettled: BigDecimal = BigDecimal.ZERO,
     val cashOutstanding: BigDecimal = BigDecimal.ZERO,
+    val statement: RiderFinancialStatement? = null,
     val payoutStatus: String? = null,
     val payoutReference: String? = null,
 )

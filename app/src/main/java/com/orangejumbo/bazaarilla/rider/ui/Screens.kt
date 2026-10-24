@@ -220,7 +220,7 @@ fun HomeScreen(state: RiderUiState, onAvailability: (Boolean) -> Unit, onDeliver
                 Text("#${delivery.orderNumber}", style = MaterialTheme.typography.headlineSmall)
                 Text("${delivery.storeName.orEmpty()} → Customer", Modifier.padding(vertical = 6.dp))
                 Text(delivery.deliveryProviderName ?: "Bazaarilla", style = MaterialTheme.typography.bodySmall)
-                Text(if (delivery.isCod) "${money(delivery.amount)} COD" else "PAID ONLINE · Do not collect cash", fontWeight = FontWeight.Bold)
+                Text(if (delivery.isCod) "${money(delivery.amount, delivery.currency)} COD" else "PAID ONLINE · Do not collect cash", fontWeight = FontWeight.Bold)
                 Button({ onDelivery(delivery.id) }, Modifier.fillMaxWidth().padding(top = 14.dp)) { Text("Continue delivery") }
             } }
         } }
@@ -228,12 +228,8 @@ fun HomeScreen(state: RiderUiState, onAvailability: (Boolean) -> Unit, onDeliver
             Text("Today", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard("Deliveries", "${dashboard?.completedToday ?: 0}", Modifier.weight(1f))
-                MetricCard("Earnings", money(dashboard?.earningsToday), Modifier.weight(1f))
             }
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricCard("Cash collected", money(dashboard?.cashCollectedToday), Modifier.weight(1f))
-                MetricCard("To settle", money(dashboard?.cashOutstanding), Modifier.weight(1f))
-            }
+            financialStatementLines(dashboard?.statement).forEach { line -> Text(line, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
@@ -260,10 +256,10 @@ private fun DeliveryCard(delivery: Delivery, onOpen: () -> Unit) = ElevatedCard(
         Text(delivery.storeName.orEmpty(), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleMedium)
         Text(delivery.deliveryAddress?.display().orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text("Delivery provider: ${delivery.deliveryProviderName ?: "Bazaarilla"}", style = MaterialTheme.typography.bodySmall)
-        Text(if (delivery.isCod) "COD · Collect ${money(delivery.amount)}" else "PAID ONLINE · Do not collect cash", Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold)
+        Text(if (delivery.isCod) "COD · Collect ${money(delivery.amount, delivery.currency)}" else "PAID ONLINE · Do not collect cash", Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold)
         if (delivery.deliveredAt != null) {
-            Text("Completed ${delivery.deliveredAt.replace('T', ' ').take(16)} · Earning ${money(delivery.riderEarning)}", style = MaterialTheme.typography.bodySmall)
-            if (delivery.isCod) Text("COD collected ${money(delivery.codCollected)}", style = MaterialTheme.typography.bodySmall)
+            Text("Completed ${delivery.deliveredAt.replace('T', ' ').take(16)} · Legacy earnings total ${delivery.riderEarning?.let { money(it, delivery.currency) } ?: "not recorded"} (see Earnings for gross, fees and net)", style = MaterialTheme.typography.bodySmall)
+            if (delivery.isCod) Text("COD collected ${money(delivery.codCollected, delivery.currency)}", style = MaterialTheme.typography.bodySmall)
         } else {
             Text("Assigned ${delivery.assignedAt.replace('T', ' ').take(16)}", style = MaterialTheme.typography.bodySmall)
         }
@@ -423,7 +419,7 @@ private fun NavigationActions(delivery: Delivery) {
 private fun PaymentCard(delivery: Delivery, onRefresh: () -> Unit, busy: Boolean) = ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
     Column(Modifier.padding(16.dp)) {
         Text("Payment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Order total: ${money(delivery.amount)}")
+        Text("Order total: ${money(delivery.amount, delivery.currency)}")
         if (delivery.orderStatus == "CANCELLED") {
             Text("Cancelled — no cash collection required", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
         } else if (delivery.paymentStatus in setOf("REFUND_PENDING", "REFUNDED", "REFUND_FAILED")) {
@@ -431,7 +427,7 @@ private fun PaymentCard(delivery: Delivery, onRefresh: () -> Unit, busy: Boolean
             Text("Refunds are handled by Bazaarilla operations; Riders cannot issue them.")
         } else if (delivery.isCod) {
             Text("Cash on delivery", fontWeight = FontWeight.Bold)
-            Text("Amount to collect: ${money(delivery.amount)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text("Amount to collect: ${money(delivery.amount, delivery.currency)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             if (delivery.parsedStatus == DeliveryStatus.PAYMENT_PENDING) {
                 if (delivery.paymentStatus == "SUCCESS") {
                     Text("Cash collection confirmed by Bazaarilla operations.", color = Color(0xFF177D43), fontWeight = FontWeight.Bold)
@@ -514,14 +510,14 @@ private fun ChoiceDialog(title: String, choices: List<String>, onDismiss: () -> 
 fun EarningsScreen(state: RiderUiState, onLoad: (String) -> Unit) {
     var period by rememberSaveable { mutableStateOf("TODAY") }; LaunchedEffect(period) { onLoad(period) }
     val summary = state.earnings
-    Column(Modifier.fillMaxSize().padding(18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("Earnings & cash", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 16.dp)) { listOf("TODAY", "WEEK", "MONTH").forEachIndexed { index, item -> SegmentedButton(selected = period == item, onClick = { period = item }, shape = SegmentedButtonDefaults.itemShape(index, 3)) { Text(item.lowercase().replaceFirstChar(Char::uppercase)) } } }
-        MoneyRow("Delivery earnings", summary?.deliveryEarnings); MoneyRow("Incentives", summary?.incentives); MoneyRow("Adjustments", summary?.adjustments); HorizontalDivider(); MoneyRow("Total earnings", summary?.totalEarnings, true)
-        Text("Cash custody", Modifier.padding(top = 28.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        MoneyRow("Collected", summary?.cashCollected); MoneyRow("Already settled", summary?.cashSettled); MoneyRow("Pending settlement", summary?.cashOutstanding, true)
-        summary?.payoutStatus?.let { Text("Latest payout: $it${summary.payoutReference?.let { reference -> " · $reference" }.orEmpty()}", Modifier.padding(top = 16.dp)) }
-        Text("COD cash is separate from Rider earnings and payout.", Modifier.padding(top = 18.dp), style = MaterialTheme.typography.bodySmall)
+        if (state.earningsLoading) { CircularProgressIndicator(); Text("Loading financial statement…") }
+        state.earningsError?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton({ onLoad(period) }) { Text("Retry earnings") } }
+        if (!state.earningsLoading && state.earningsError == null) financialStatementLines(summary?.statement).forEach { line ->
+            Text(line, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
@@ -571,7 +567,8 @@ fun SupportScreen(state: RiderUiState, onBack: () -> Unit, onSend: (String, Stri
 
 @Composable private fun EmptyMessage(message: String) = Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
-internal fun money(amount: BigDecimal?): String {
+internal fun money(amount: BigDecimal?, currencyCode: String = "INR"): String {
+    if (currencyCode != "INR") return statementMoney(amount ?: BigDecimal.ZERO, currencyCode)
     val value = amount ?: BigDecimal.ZERO
     return NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
         minimumFractionDigits = if (value.stripTrailingZeros().scale() > 0) 2 else 0
