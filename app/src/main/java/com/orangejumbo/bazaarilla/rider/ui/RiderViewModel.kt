@@ -53,6 +53,8 @@ data class RiderUiState(
     val trackingWarning: String? = null,
     val arrivalEligibility: ArrivalEligibility? = null,
     val earnings: MoneySummary? = null,
+    val earningsLoading: Boolean = false,
+    val earningsError: String? = null,
     val notifications: List<RiderNotification> = emptyList(),
 )
 
@@ -64,6 +66,9 @@ class RiderViewModel @Inject constructor(
 ) : ViewModel() {
     private val mutable = MutableStateFlow(RiderUiState())
     private val deliveryActionGuard = DeliveryActionGuard()
+    private val earningsLoader = EarningsLoader(viewModelScope, repository::earnings) { result ->
+        mutable.update { it.copy(earnings = result.summary, earningsLoading = result.loading, earningsError = result.error) }
+    }
     val state: StateFlow<RiderUiState> = mutable.asStateFlow()
 
     init {
@@ -73,6 +78,7 @@ class RiderViewModel @Inject constructor(
         } }
         viewModelScope.launch {
             repository.token.collectLatest { token ->
+                earningsLoader.clear()
                 if (token.isNullOrBlank()) mutable.update { it.copy(session = SessionState.SignedOut, busy = false,
                     dashboard = null, selectedDelivery = null, trackingWarning = null) }
                 else refreshProfile()
@@ -236,9 +242,7 @@ class RiderViewModel @Inject constructor(
         perform("Sending issue report") { repository.reportIssue(id, category, reason, note) }
     }
 
-    fun loadEarnings(period: String) = perform("Loading earnings", showBusy = false) {
-        mutable.update { it.copy(earnings = repository.earnings(period)) }
-    }
+    fun loadEarnings(period: String) = earningsLoader.load(period, state.value.online)
 
     fun loadNotifications() = perform("Loading notifications", showBusy = false) {
         mutable.update { it.copy(notifications = repository.notifications()) }

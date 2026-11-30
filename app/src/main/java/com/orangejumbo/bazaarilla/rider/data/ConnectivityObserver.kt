@@ -20,6 +20,13 @@ Module      : Bazaarilla Rider
 */
 package com.orangejumbo.bazaarilla.rider.data
 
+import com.orangejumbo.bazaarilla.rider.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -35,7 +42,15 @@ import javax.inject.Singleton
 @Singleton
 class ConnectivityObserver @Inject constructor(@ApplicationContext context: Context) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
-    val online: Flow<Boolean> = callbackFlow {
+    private val localHealth = DebugLoopbackConnectivity.healthEndpoint(
+        BuildConfig.DEBUG, BuildConfig.LOCAL_E2E_CONNECTIVITY_ENABLED, BuildConfig.API_BASE_URL
+    )
+    val online: Flow<Boolean> = if (localHealth != null) flow {
+        while (currentCoroutineContext().isActive) {
+            emit(DebugLoopbackConnectivity.reachable(localHealth))
+            delay(2_000)
+        }
+    }.flowOn(Dispatchers.IO).distinctUntilChanged() else callbackFlow {
         fun current() = manager.activeNetwork?.let(manager::getNetworkCapabilities)
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
         val callback = object : ConnectivityManager.NetworkCallback() {
