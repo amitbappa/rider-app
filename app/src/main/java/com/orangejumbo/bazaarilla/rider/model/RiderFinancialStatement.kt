@@ -10,6 +10,9 @@ data class RiderFinancialStatement(
     val cashCollections: List<RecordedCashCollection> = emptyList(), val unverifiedCashRecords: List<UnverifiedCashRecord> = emptyList(),
     val warnings: List<String> = emptyList(),
     val cashReconciliation: RiderCashReconciliation? = null,
+    val controlledPayouts: List<ControlledRiderPayout>? = null,
+    val controlledRemittances: List<ControlledRiderRemittance>? = null,
+    val availablePayables: List<AvailableRiderPayable>? = null,
 )
 data class RiderCurrencyTotals(
     val riderId: Long = 0, val currency: String = "", val grossDeliveryEarnings: BigDecimal = BigDecimal.ZERO,
@@ -44,3 +47,7 @@ data class CashRemittanceDiagnostic(
     val recordedCollected: BigDecimal = BigDecimal.ZERO, val recordedRemitted: BigDecimal = BigDecimal.ZERO,
     val recordedDifference: BigDecimal = BigDecimal.ZERO, val warnings: List<String> = emptyList(),
 )
+
+data class ControlledRiderPayout(val id: Long, val currency: String, val amount: BigDecimal, val status: String, val reviewedAt: String?)
+data class ControlledRiderRemittance(val id: Long, val orderId: Long, val currency: String, val amount: BigDecimal, val status: String)
+data class AvailableRiderPayable(val currency: String, val amount: BigDecimal)

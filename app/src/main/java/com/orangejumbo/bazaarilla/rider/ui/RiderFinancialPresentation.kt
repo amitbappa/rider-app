@@ -38,6 +38,22 @@ internal fun financialStatementLines(statement: RiderFinancialStatement?): List<
     statement.entries.forEach { e -> add("Order ${e.orderId}: ${statementMoney(e.gross,e.currency)} gross / ${statementMoney(e.capturedFee,e.currency)} captured fee / ${statementMoney(e.net,e.currency)} net · ${internalSettlementLabels[e.status] ?: e.status} · ${e.reconciliation.replace('_',' ')}${e.internallyMarkedPaidAt?.let { " · Internally marked paid $it" }.orEmpty()}") }
     if (statement.historyTruncated) add("Latest 50 delivery records shown; totals cover the entire selected period.")
     add("Separate legacy payout history — latest 20, all periods; uncorrelated, not added to net earnings")
+    statement.availablePayables.orEmpty().forEach {
+        add("Eligible unreserved payable: ${statementMoney(it.amount,it.currency)}. Not a withdrawal balance.")
+    }
+    statement.controlledPayouts.orEmpty().forEach {
+        val state = when (it.status) {
+            "PAID" -> "Paid record · evidence independently reviewed, not bank-confirmed"
+            "FAILED" -> "Failed · reserved for reconciliation"
+            "PROCESSING" -> "External evidence recorded · awaiting review"
+            "APPROVED" -> "Approved · external transfer not confirmed"
+            else -> "Prepared · awaiting approval"
+        }
+        add("Payout ${it.id}: ${statementMoney(it.amount,it.currency)} · $state")
+    }
+    statement.controlledRemittances.orEmpty().forEach {
+        add("Cash remittance ${it.id} · Order ${it.orderId} · ${statementMoney(it.amount,it.currency)} · ${it.status} · not earnings")
+    }
     if (statement.legacyPayouts.isEmpty()) add("No recorded legacy payouts.")
     statement.legacyPayouts.forEach { p -> add("Legacy payout ${p.id}: ${statementMoney(p.amount,p.currency)} · ${p.status} (internal; not bank-verified) · Reference: ${p.reference ?: "not recorded"} · Date: ${p.processedAt ?: "not recorded"}") }
     add("Customer COD cash custody — separate from Rider compensation")
