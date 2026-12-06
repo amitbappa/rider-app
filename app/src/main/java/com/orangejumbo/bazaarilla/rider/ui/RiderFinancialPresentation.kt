@@ -43,12 +43,14 @@ internal fun financialStatementLines(statement: RiderFinancialStatement?): List<
     statement.controlledPayouts.orEmpty().forEach {
         val state = when (it.status) {
             "PAID" -> "Paid record · evidence independently reviewed, not bank-confirmed"
-            "FAILED" -> "Failed · reserved for reconciliation"
+            "FAILED" -> if (it.reservationReleased == true) "Failed · reservation released" else if (it.reservationReleased == false) "Failed · reserved for reconciliation" else "Failed · reservation status unavailable"
             "PROCESSING" -> "External evidence recorded · awaiting review"
             "APPROVED" -> "Approved · external transfer not confirmed"
             else -> "Prepared · awaiting approval"
         }
-        add("Payout ${it.id}: ${statementMoney(it.amount,it.currency)} · $state")
+        val replacement = it.priorRecoveredPayouts.orEmpty().joinToString(", ") { id -> "#$id" }
+        add("Payout ${it.id}: ${statementMoney(it.amount,it.currency)} · $state" +
+            if (replacement.isEmpty()) "" else " · Uses released allocations from payout $replacement")
     }
     add("Separate legacy payout history — latest 20, all periods; uncorrelated, not added to net earnings")
     if (statement.legacyPayouts.isEmpty()) add("No recorded legacy payouts.")

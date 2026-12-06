@@ -19,4 +19,17 @@ class RiderFinancialStatementTest {
  @Test fun exceptionsAndLegacyAmountsAreExplicitAndNotInferredAsPayable(){val text=financialStatementLines(statement().copy(exceptionCount=1,exceptions=listOf(RiderFinancialException(reason="MISSING_PAYABLE")),legacyPayouts=listOf(RecordedRiderPayout(id=2,amount=BigDecimal("50"),currency="INR",status="PAID",reference="TEST")))).joinToString();assertTrue(text.contains("excluded from totals"));assertTrue(text.contains("MISSING PAYABLE"));assertTrue(text.contains("uncorrelated"));assertTrue(text.contains("Reference: TEST"))}
  @Test fun cod220DoesNotBecomeIncome270OrVerifiedCashDue(){val text=financialStatementLines(statement().copy(cashCollections=listOf(RecordedCashCollection("INR","COLLECTED",BigDecimal("220"),1)),unverifiedCashRecords=listOf(UnverifiedCashRecord(status="SETTLED",recordedRemitted=BigDecimal("300"))))).joinToString();assertTrue(text.contains("220.00"));assertFalse(text.contains("270.00"));assertTrue(text.contains("currency unqualified"));assertTrue(text.contains("No cash-due balance"))}
  @Test fun emptyHistoryAndTruncationAreClear(){assertTrue(financialStatementLines(RiderFinancialStatement()).joinToString().contains("No reconciled"));assertTrue(financialStatementLines(statement().copy(historyTruncated=true)).joinToString().contains("Latest 50"))}
+ @Test fun releasedReservedAndReplacementPayoutsAreDistinct(){
+    val payload="""{"controlledPayouts":[{"id":1,"currency":"INR","amount":50,"status":"FAILED","reservationReleased":true},
+      {"id":2,"currency":"INR","amount":50,"status":"PENDING","priorRecoveredPayouts":[1]},
+      {"id":3,"currency":"INR","amount":50,"status":"FAILED","reservationReleased":false},
+      {"id":4,"currency":"INR","amount":50,"status":"FAILED"}],
+      "availablePayables":[{"currency":"INR","amount":20}]}"""
+    val lines=financialStatementLines(gson.fromJson(payload,RiderFinancialStatement::class.java))
+    assertTrue(lines.any { it.contains("Payout 1:") && it.contains("reservation released") })
+    assertTrue(lines.any { it.contains("Payout 2:") && it.contains("released allocations from payout #1") })
+    assertTrue(lines.any { it.contains("Payout 3:") && it.contains("reserved for reconciliation") })
+    assertTrue(lines.any { it.contains("Payout 4:") && it.contains("reservation status unavailable") })
+    assertTrue(lines.any { it.contains("Eligible unreserved payable") && it.contains("20.00") })
+ }
 }

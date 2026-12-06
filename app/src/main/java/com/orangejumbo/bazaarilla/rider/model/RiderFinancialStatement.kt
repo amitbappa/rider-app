@@ -48,6 +48,7 @@ data class CashRemittanceDiagnostic(
     val recordedDifference: BigDecimal = BigDecimal.ZERO, val warnings: List<String> = emptyList(),
 )
 
-data class ControlledRiderPayout(val id: Long, val currency: String, val amount: BigDecimal, val status: String, val reviewedAt: String?)
+data class ControlledRiderPayout(val id: Long, val currency: String, val amount: BigDecimal, val status: String, val reviewedAt: String?,
+    val reservationReleased: Boolean? = null, val priorRecoveredPayouts: List<Long>? = null)
 data class ControlledRiderRemittance(val id: Long, val orderId: Long, val currency: String, val amount: BigDecimal, val status: String)
 data class AvailableRiderPayable(val currency: String, val amount: BigDecimal)
