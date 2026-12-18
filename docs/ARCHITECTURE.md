@@ -15,7 +15,17 @@ The app is a single maintainable module using Kotlin, Jetpack Compose, Material 
 - `ConnectivityObserver` drives the offline banner and blocks unconfirmed mutations.
 - Transaction screens are outside the bottom-navigation route set, so bottom navigation visibility is centralized.
 
-There is no fake production repository. The current development build uses `https://landlord-atop-jury.ngrok-free.dev/`; release requires `BAZAARILLA_RIDER_API_BASE_URL`.
+## Standard Rider development
+
+Follow **Git pull → Open project → Build → Run → Test**. [Shared development standard](https://github.com/amitbappa/Order-Backend/blob/master/docs/project/DEVELOPMENT_WORKFLOW.md)
+
+1. Update the canonical Rider checkout. Use a fast-forward-only pull on a clean baseline branch.
+2. Open the project root in Android Studio and select the standard `app` Debug target (`com.orangejumbo.bazaarilla.rider`).
+3. Build `:app:assembleDebug` with the Gradle wrapper. Set `-PBAZAARILLA_RIDER_DEBUG_API_BASE_URL=<approved-https-origin>/` in a project-local Gradle run configuration, using the approved origin with a trailing slash.
+4. Run the resulting Debug APK on an approved device using the intended Rider environment and synthetic account.
+5. Run the affected unit, lint and device checks. Record the target and environment.
+
+Use the existing isolated loopback procedure when local E2E connectivity is in scope. Release uses the separate `BAZAARILLA_RIDER_API_BASE_URL` setting and the approved signing and deployment procedure.
 
 ## Backend
 
